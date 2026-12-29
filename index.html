@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Code Generator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>QR Code Generator</h1>
+  <div class="preview"><canvas id="canvas" width="320" height="320" role="img" aria-label="QR code preview"></canvas></div>
+  <p id="status" role="status"></p>
+  <label for="text">Text or link</label>
+  <textarea id="text" rows="3" placeholder="https://example.com"></textarea>
+  <div class="row">
+    <label>Code color <input type="color" id="fg" value="#14213d"></label>
+    <label>Background <input type="color" id="bg" value="#ffffff"></label>
+  </div>
+  <label for="size">Download size</label>
+  <select id="size">
+    <option value="256">Small (256 px)</option>
+    <option value="512" selected>Medium (512 px)</option>
+    <option value="1024">Large (1024 px)</option>
+  </select>
+  <button id="download" disabled>Download PNG</button>
+</main>
+<script src="qrcode.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
