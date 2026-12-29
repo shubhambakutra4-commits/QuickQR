@@ -1,0 +1,128 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+
+      - name: Android project banao
+        run: |
+          M=android/app/src/main
+          mkdir -p $M/assets $M/java/com/quickqr/app
+          cp index.html style.css script.js qrcode.js $M/assets/
+          sed -i 's#<script src="script.js"></script>#<script src="android.js"></script><script src="script.js"></script>#' $M/assets/index.html
+
+          cat > $M/assets/android.js <<'EOF'
+          // Color picker ki jagah list, aur PNG ko phone mein save karna
+          const colors = { Black: '#000000', Navy: '#14213d', Red: '#9b111e', Green: '#14532d', White: '#ffffff', Yellow: '#fff3b0', Sky: '#dbeafe' };
+          ['fg', 'bg'].forEach(id => {
+            const old = document.getElementById(id), list = document.createElement('select');
+            list.id = id;
+            for (const [name, hex] of Object.entries(colors)) list.add(new Option(name, hex));
+            list.value = old.value;
+            old.replaceWith(list);
+          });
+          HTMLAnchorElement.prototype.click = function () { Android.savePng(this.href); };
+          EOF
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'QuickQR'
+          include ':app'
+          EOF
+
+          cat > android/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+              namespace 'com.quickqr.app'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.quickqr.app'
+                  minSdk 29
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > $M/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="QuickQR" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat > $M/java/com/quickqr/app/MainActivity.java <<'EOF'
+          package com.quickqr.app;
+
+          import android.app.Activity;
+          import android.content.ContentValues;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import android.widget.Toast;
+          import java.io.OutputStream;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  WebView web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.addJavascriptInterface(this, "Android");
+                  web.loadUrl("file:///android_asset/index.html");
+                  setContentView(web);
+              }
+
+              @JavascriptInterface
+              public void savePng(String dataUrl) {
+                  String message = "Gallery mein save ho gaya";
+                  try {
+                      byte[] png = Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), Base64.DEFAULT);
+                      ContentValues values = new ContentValues();
+                      values.put(MediaStore.Images.Media.DISPLAY_NAME, "qr-" + System.currentTimeMillis() + ".png");
+                      values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                      Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                      try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                          out.write(png);
+                      }
+                  } catch (Exception e) {
+                      message = "Save nahi hua";
+                  }
+                  final String text = message;
+                  runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_SHORT).show());
+              }
+          }
+          EOF
+
+      - name: APK build karo
+        run: gradle -p android assembleDebug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: QuickQR-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
